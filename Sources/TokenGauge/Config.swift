@@ -51,6 +51,8 @@ enum Platform: String, CaseIterable, Identifiable {
     case zhipu
     /// DeepSeek：余额型，仅账户余额
     case deepseek
+    /// OpenCode Go：配额型，5 小时 / 周 / 月额度用量
+    case opencodeGo
 
     var id: String { rawValue }
 
@@ -58,6 +60,7 @@ enum Platform: String, CaseIterable, Identifiable {
         switch self {
         case .zhipu: return "智谱AI"
         case .deepseek: return "DeepSeek"
+        case .opencodeGo: return "OpenCode Go"
         }
     }
 }
@@ -80,10 +83,20 @@ struct DeepSeekConfig: Equatable {
     var lowBalanceThreshold: Double = 10
 }
 
+/// OpenCode Go 平台配置
+struct OpenCodeGoConfig: Equatable {
+    static let defaultBaseURL = "https://opencode.ai/zen/go/v1/usage"
+
+    var enabled: Bool = false
+    var baseURL: String = defaultBaseURL
+    var apiKey: String = ""
+}
+
 /// 用户配置，持久化到 UserDefaults
 struct Config: Equatable {
     var zhipu = ZhipuConfig()
     var deepseek = DeepSeekConfig()
+    var opencodeGo = OpenCodeGoConfig()
     var timeoutSeconds: Int = 10
     var intervalMinutes: Int = 5   // 0 表示不自动查询
     /// 菜单栏轮播间隔（秒）；0 表示不轮询，固定显示第一个启用平台
@@ -101,6 +114,7 @@ struct Config: Equatable {
         switch platform {
         case .zhipu: return zhipu.enabled
         case .deepseek: return deepseek.enabled
+        case .opencodeGo: return opencodeGo.enabled
         }
     }
 
@@ -112,6 +126,9 @@ struct Config: Equatable {
         static let deepseekBaseURL = "config.deepseek.baseURL"
         static let deepseekAPIKey = "config.deepseek.apiKey"
         static let deepseekLowBalanceThreshold = "config.deepseek.lowBalanceThreshold"
+        static let opencodeGoEnabled = "config.opencodeGo.enabled"
+        static let opencodeGoBaseURL = "config.opencodeGo.baseURL"
+        static let opencodeGoAPIKey = "config.opencodeGo.apiKey"
         static let timeoutSeconds = "config.timeoutSeconds"
         static let intervalMinutes = "config.intervalMinutes"
         static let rotationSeconds = "config.rotationSeconds"
@@ -143,6 +160,10 @@ struct Config: Equatable {
         config.deepseek.apiKey = defaults.string(forKey: Keys.deepseekAPIKey) ?? ""
         config.deepseek.lowBalanceThreshold = (defaults.object(forKey: Keys.deepseekLowBalanceThreshold) as? Double) ?? 10
 
+        config.opencodeGo.enabled = (defaults.object(forKey: Keys.opencodeGoEnabled) as? Bool) ?? false
+        config.opencodeGo.baseURL = defaults.string(forKey: Keys.opencodeGoBaseURL) ?? OpenCodeGoConfig.defaultBaseURL
+        config.opencodeGo.apiKey = defaults.string(forKey: Keys.opencodeGoAPIKey) ?? ""
+
         config.timeoutSeconds = defaults.object(forKey: Keys.timeoutSeconds) as? Int ?? 10
         config.intervalMinutes = defaults.object(forKey: Keys.intervalMinutes) as? Int ?? 5
         config.rotationSeconds = defaults.object(forKey: Keys.rotationSeconds) as? Int ?? 5
@@ -161,6 +182,9 @@ struct Config: Equatable {
         defaults.set(deepseek.baseURL, forKey: Keys.deepseekBaseURL)
         defaults.set(deepseek.apiKey, forKey: Keys.deepseekAPIKey)
         defaults.set(deepseek.lowBalanceThreshold, forKey: Keys.deepseekLowBalanceThreshold)
+        defaults.set(opencodeGo.enabled, forKey: Keys.opencodeGoEnabled)
+        defaults.set(opencodeGo.baseURL, forKey: Keys.opencodeGoBaseURL)
+        defaults.set(opencodeGo.apiKey, forKey: Keys.opencodeGoAPIKey)
         defaults.set(timeoutSeconds, forKey: Keys.timeoutSeconds)
         defaults.set(intervalMinutes, forKey: Keys.intervalMinutes)
         defaults.set(rotationSeconds, forKey: Keys.rotationSeconds)

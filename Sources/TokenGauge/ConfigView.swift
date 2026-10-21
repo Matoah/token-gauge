@@ -22,6 +22,8 @@ struct ConfigView: View {
                     ZhipuFields(config: $draft.zhipu)
                 case .deepseek:
                     DeepSeekFields(config: $draft.deepseek)
+                case .opencodeGo:
+                    OpenCodeGoFields(config: $draft.opencodeGo)
                 }
             } header: {
                 Text("平台配置")
@@ -144,12 +146,14 @@ struct ConfigView: View {
             var text = "菜单栏轮播显示已启用平台：图标 + 彩点 + 数值，宽度固定为最宽帧；\n轮询间隔 \(draft.rotationSeconds) 秒（0 = 固定显示第一个启用平台）。\n"
             text += "智谱AI：上下两行为 5 小时与周用量，百分比数字为\(draft.usageDisplayScheme == .used ? "已使用" : "剩余")百分比。" + colorLegend
             text += "\nDeepSeek：显示账户余额，配色为余额 ≤ 低余额阈值 红色、≤ 3×阈值 蓝色、其余绿色。"
+            text += "\nOpenCode Go：上下两行为 5 小时与周用量，百分比数字为\(draft.usageDisplayScheme == .used ? "已使用" : "剩余")百分比，月额度见下拉「用量详情」。" + colorLegend
             return text
         case .minimal:
             var text = "菜单栏仅显示图标（简约模式），多平台时按轮询间隔 \(draft.rotationSeconds) 秒轮播图标（0 = 固定第一个启用平台），宽度固定为最宽帧。\n"
             text += "智谱AI：图标颜色同 5 小时额度彩点，" + colorLegend
             text += "\nDeepSeek：图标颜色同余额彩点，余额 ≤ 低余额阈值 红色、≤ 3×阈值 蓝色、其余绿色。"
-            text += "\n详细数值（百分比、积分、重置时间、余额拆分）见菜单栏下拉「用量详情」，其中百分比数字由「用量显示方案」决定。"
+            text += "\nOpenCode Go：图标颜色同 5 小时额度彩点。"
+            text += "\n详细数值（百分比、积分、状态、重置时间、余额拆分）见菜单栏下拉「用量详情」，其中百分比数字由「用量显示方案」决定。"
             return text
         }
     }
@@ -189,6 +193,18 @@ private struct DeepSeekFields: View {
         Stepper(value: $config.lowBalanceThreshold, in: 0...10_000, step: 1) {
             Text("低余额阈值：\(config.lowBalanceThreshold, format: .number.precision(.fractionLength(0...2)))")
         }
+    }
+}
+
+/// OpenCode Go 平台字段
+private struct OpenCodeGoFields: View {
+    @Binding var config: OpenCodeGoConfig
+
+    var body: some View {
+        Toggle("启用此平台", isOn: $config.enabled)
+        TextField("请求地址", text: $config.baseURL, prompt: Text(OpenCodeGoConfig.defaultBaseURL))
+            .textFieldStyle(.roundedBorder)
+        APIKeyField(value: $config.apiKey)
     }
 }
 

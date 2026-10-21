@@ -25,10 +25,12 @@ struct StatusFrameView: View {
     private var normalBody: some View {
         HStack(alignment: .center, spacing: 3) {
             if let platform, let icon = iconImage(for: platform) {
+                // 固定宽高：可缩放 Image 无固有宽度，避免在紧凑布局中被压缩
+                let height = Self.statusIconHeight(for: platform)
                 Image(nsImage: icon)
                     .resizable()
                     .scaledToFit()
-                    .frame(height: Self.statusIconHeight(for: platform))
+                    .frame(width: height * icon.size.width / max(icon.size.height, 1), height: height)
             }
             values
         }
@@ -68,13 +70,22 @@ struct StatusFrameView: View {
                 for: state.deepSeekBalance,
                 threshold: state.config.deepseek.lowBalanceThreshold
             )
+        case .opencodeGo:
+            return windowColor(
+                for: state.openCodeGoUsage?.rolling,
+                scheme: state.config.colorDisplayScheme,
+                windowMinutes: OpenCodeGoSummary.rollingWindowMinutes
+            )
         }
     }
 
     /// 菜单栏图标渲染高度：智谱为「方块内套 Z」的构图，等高时观感明显小于满幅的 DeepSeek 鲸鱼，
     /// 放大到与鲸鱼等宽（内层 Z 接近鲸鱼高度）；DeepSeek 取常规 14pt
     private static func statusIconHeight(for platform: Platform) -> CGFloat {
-        platform == .zhipu ? 19 : 14
+        switch platform {
+        case .zhipu: return 19
+        case .deepseek, .opencodeGo: return 14
+        }
     }
 
     @ViewBuilder
@@ -100,6 +111,21 @@ struct StatusFrameView: View {
                 text: state.deepSeekBalance?.displayText ?? "¥--",
                 color: balanceColor(for: state.deepSeekBalance, threshold: state.config.deepseek.lowBalanceThreshold)
             )
+        case .opencodeGo:
+            VStack(alignment: .leading, spacing: 0) {
+                OpenCodeGoUsageRow(
+                    window: state.openCodeGoUsage?.rolling,
+                    scheme: state.config.colorDisplayScheme,
+                    usageScheme: state.config.usageDisplayScheme,
+                    windowMinutes: OpenCodeGoSummary.rollingWindowMinutes
+                )
+                OpenCodeGoUsageRow(
+                    window: state.openCodeGoUsage?.weekly,
+                    scheme: state.config.colorDisplayScheme,
+                    usageScheme: state.config.usageDisplayScheme,
+                    windowMinutes: OpenCodeGoSummary.weeklyWindowMinutes
+                )
+            }
         case nil:
             StatusDotTextRow(text: "--%", color: .gray)
         }
@@ -116,6 +142,20 @@ private struct UsageRow: View {
         StatusDotTextRow(
             text: detail.map { "\($0.displayPercent(scheme: usageScheme))%" } ?? "--%",
             color: usageColor(for: detail, scheme: scheme, windowMinutes: windowMinutes)
+        )
+    }
+}
+
+private struct OpenCodeGoUsageRow: View {
+    let window: OpenCodeGoWindowDetail?
+    let scheme: ColorDisplayScheme
+    let usageScheme: UsageDisplayScheme
+    let windowMinutes: Double
+
+    var body: some View {
+        StatusDotTextRow(
+            text: window?.percentText(scheme: usageScheme) ?? "--%",
+            color: windowColor(for: window, scheme: scheme, windowMinutes: windowMinutes)
         )
     }
 }
@@ -147,6 +187,16 @@ func usageColor(for detail: QuotaDetail?, scheme: ColorDisplayScheme, windowMinu
         return schemeColor(for: detail.map { Double($0.percent) }, scheme: scheme)
     case .progress:
         return schemeColor(for: detail?.projectedPercent(windowMinutes: windowMinutes), scheme: scheme)
+    }
+}
+
+/// OpenCode Go 单档额度取色（菜单栏圆点与详情数字同色）：按用量看已使用百分比，按进度看推算的周期结束用量
+func windowColor(for window: OpenCodeGoWindowDetail?, scheme: ColorDisplayScheme, windowMinutes: Double) -> Color {
+    switch scheme {
+    case .usage:
+        return schemeColor(for: window?.percent, scheme: scheme)
+    case .progress:
+        return schemeColor(for: window?.projectedPercent(windowMinutes: windowMinutes), scheme: scheme)
     }
 }
 

@@ -31,12 +31,13 @@ struct UsageDetailsMenuView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         // 固定宽度：数据刷新时菜单宽度不跳动；高度结构恒定（无数据时显示占位符）
-        .frame(width: 220, alignment: .leading)
+        // 多平台时页签需单行排布（智谱AI / DeepSeek / OpenCode Go），取较宽固定值
+        .frame(width: platforms.count > 1 ? 280 : 220, alignment: .leading)
     }
 
     /// 页签栏：启用平台各一签，点选切换
     private var tabBar: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             ForEach(platforms) { platform in
                 TabItem(platform: platform, isSelected: platform == selection) {
                     selectedPlatform = platform
@@ -60,6 +61,39 @@ struct UsageDetailsMenuView: View {
                 )
                 .opacity(selection == .deepseek ? 1 : 0)
             }
+            if state.config.opencodeGo.enabled {
+                openCodeGoContent
+                    .opacity(selection == .opencodeGo ? 1 : 0)
+            }
+        }
+    }
+
+    /// OpenCode Go 页：5 小时、周、月三个额度块
+    private var openCodeGoContent: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            OpenCodeGoWindowBlock(
+                title: "5小时额度",
+                window: state.openCodeGoUsage?.rolling,
+                scheme: state.config.colorDisplayScheme,
+                usageScheme: state.config.usageDisplayScheme,
+                windowMinutes: OpenCodeGoSummary.rollingWindowMinutes
+            )
+            Divider()
+            OpenCodeGoWindowBlock(
+                title: "周额度",
+                window: state.openCodeGoUsage?.weekly,
+                scheme: state.config.colorDisplayScheme,
+                usageScheme: state.config.usageDisplayScheme,
+                windowMinutes: OpenCodeGoSummary.weeklyWindowMinutes
+            )
+            Divider()
+            OpenCodeGoWindowBlock(
+                title: "月额度",
+                window: state.openCodeGoUsage?.monthly,
+                scheme: state.config.colorDisplayScheme,
+                usageScheme: state.config.usageDisplayScheme,
+                windowMinutes: OpenCodeGoSummary.monthlyWindowMinutes
+            )
         }
     }
 
@@ -92,16 +126,20 @@ private struct TabItem: View {
     let action: () -> Void
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             if let icon = PlatformIcon.defaultIcon(for: platform) {
+                // 固定宽高：可缩放 Image 无固有宽度，页签并排时可能被压成 0 宽而不显示
+                let height = platformIconHeight(platform)
                 Image(nsImage: icon)
                     .resizable()
                     .scaledToFit()
-                    .frame(height: platform == .zhipu ? 15 : 12)
+                    .frame(width: height * icon.size.width / max(icon.size.height, 1), height: height)
             }
             Text(platform.displayName)
                 .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
                 .foregroundStyle(Color(nsColor: isSelected ? .labelColor : .secondaryLabelColor))
+                .lineLimit(1)
+                .fixedSize()
         }
         // 下划线以 overlay 绘制（与页签内容等宽、不参与布局），向下偏移落进页签栏与内容区的间距里
         .overlay(alignment: .bottom) {
@@ -188,6 +226,71 @@ private struct QuotaBlock: View {
     private static func thousands(_ value: Int) -> String {
         thousandsFormatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
+}
+
+/// 页签图标高度：智谱与 OpenCode Go 为方块构图，DeepSeek 鲸鱼取小一档
+private func platformIconHeight(_ platform: Platform) -> CGFloat {
+    switch platform {
+    case .zhipu: return 15
+    case .opencodeGo: return 14
+    case .deepseek: return 12
+    }
+}
+
+/// OpenCode Go 单档额度块：标题行显示百分比（与菜单栏对应行圆点同色），下为状态与重置时间
+private struct OpenCodeGoWindowBlock: View {
+    let title: String
+    let window: OpenCodeGoWindowDetail?
+    let scheme: ColorDisplayScheme
+    let usageScheme: UsageDisplayScheme
+    let windowMinutes: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer(minLength: 8)
+                Text(window?.percentText(scheme: usageScheme) ?? "--%")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                    // 与菜单栏对应行圆点同色：配色始终基于实际用量（按进度方案取推算值），与所显数字方案无关
+                    .foregroundStyle(windowColor(for: window, scheme: scheme, windowMinutes: windowMinutes))
+            }
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 2) {
+                GridRow {
+                    Text("状态")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    Text(window?.statusText ?? "--")
+                        .font(.system(size: 12))
+                        .foregroundStyle(window?.status == "ok" || window?.status == nil
+                                         ? Color(nsColor: .labelColor) : Color.orange)
+                        .gridColumnAlignment(.trailing)
+                }
+                GridRow {
+                    Text("重置")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    Text(resetText)
+                        .font(.system(size: 12).monospacedDigit())
+                        .gridColumnAlignment(.trailing)
+                }
+            }
+        }
+    }
+
+    /// 重置时间：yyyy-MM-dd HH:mm
+    private var resetText: String {
+        guard let date = window?.nextResetTime else { return "--" }
+        return Self.resetFormatter.string(from: date)
+    }
+
+    private static let resetFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
+    }()
 }
 
 /// DeepSeek 余额块：标题行显示总余额（与菜单栏圆点同色），下拆赠送 / 充值

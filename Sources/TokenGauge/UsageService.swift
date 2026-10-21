@@ -52,6 +52,29 @@ struct UsageService {
         return summary
     }
 
+    /// OpenCode Go 用量：请求头 Authorization: Bearer <API Key>
+    func fetchOpenCodeGo(config: OpenCodeGoConfig, timeoutSeconds: Int) async throws -> OpenCodeGoSummary {
+        var request = try validatedRequest(urlString: config.baseURL, timeoutSeconds: timeoutSeconds)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let key = config.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !key.isEmpty {
+            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        }
+        let data: Data
+        do {
+            data = try await perform(request)
+        } catch UsageError.httpStatus(401) {
+            throw UsageError.apiError("API Key 无效，或该账号未开通 OpenCode Go 套餐")
+        } catch UsageError.httpStatus(403) {
+            throw UsageError.apiError("该 API Key 没有 OpenCode Go 套餐权限")
+        }
+        let decoded = try JSONDecoder().decode(OpenCodeGoUsageResponse.self, from: data)
+        guard let summary = OpenCodeGoSummary(response: decoded) else {
+            throw UsageError.apiError("响应中没有用量数据，请确认账号已开通 OpenCode Go 套餐")
+        }
+        return summary
+    }
+
     /// 校验地址并构造 GET 请求
     private func validatedRequest(urlString: String, timeoutSeconds: Int) throws -> URLRequest {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)

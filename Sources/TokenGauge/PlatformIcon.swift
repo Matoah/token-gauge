@@ -137,6 +137,7 @@ enum PlatformIcon {
         switch platform {
         case .zhipu: return "zhipu-icon"
         case .deepseek: return "deepseek-icon"
+        case .opencodeGo: return "opencode-go-icon"
         }
     }
 
