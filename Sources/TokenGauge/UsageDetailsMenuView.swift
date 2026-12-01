@@ -42,10 +42,12 @@ enum UsageFormatters {
     }()
 }
 
-/// 状态栏菜单顶部的「用量详情」区块：按平台分页签（下划线式；仅一个平台启用时隐藏页签栏）
+/// 状态栏菜单中的「用量详情」面板：顶部为平台页签（多平台）/ 平台标题（单平台）与右上角打开配置图标，
 /// 支持文本列表与图表（环形仪表盘）两种数据展示方式
 struct UsageDetailsMenuView: View {
     @ObservedObject var state: AppState
+    /// 点击右上角图标打开 T·量 配置窗口
+    var onOpenConfig: () -> Void = {}
     /// 用户点选的页签；未点选或所选平台已停用时回落到第一个启用平台（菜单视图常驻，选择在会话内保留）
     @State private var selectedPlatform: Platform?
 
@@ -57,42 +59,59 @@ struct UsageDetailsMenuView: View {
         return platforms.first
     }
 
-    /// 固定面板宽度：图表模式统一采用 288pt 以容纳并排多环；文本模式保持原有宽度不变
+    /// 固定面板宽度：图表模式不低于 288pt 以容纳并排多环；3 个及以上平台启用时加宽以容纳页签与右上角图标
     private var panelWidth: CGFloat {
-        if state.config.dataDisplayMode == .chart {
-            return 288
-        }
-        return platforms.count > 1 ? 280 : 220
+        let baseWidth: CGFloat = {
+            if state.config.dataDisplayMode == .chart {
+                return 288
+            }
+            return platforms.count > 1 ? 280 : 220
+        }()
+        return platforms.count >= 3 ? max(baseWidth, 316) : baseWidth
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if platforms.count > 1 {
-                tabBar
-            }
+            headerBar
             if platforms.isEmpty {
                 Text("没有启用的平台")
                     .font(.system(size: 12))
                     .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    .padding(.bottom, 2)
             } else {
                 platformContent
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
         // 固定宽度：数据刷新时菜单宽度不跳动；高度结构恒定（无数据时显示占位符）
         .frame(width: panelWidth, alignment: .leading)
     }
 
-    /// 页签栏：启用平台各一签，点选切换
-    private var tabBar: some View {
-        HStack(spacing: 10) {
-            ForEach(platforms) { platform in
-                TabItem(platform: platform, isSelected: platform == selection) {
-                    selectedPlatform = platform
+    /// 顶部栏：多平台为可切换页签，单平台为当前平台标识，无平台为应用名；右侧固定「打开T·量」图标按钮
+    private var headerBar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 8) {
+                if platforms.count > 1 {
+                    ForEach(platforms) { platform in
+                        TabItem(platform: platform, isSelected: platform == selection) {
+                            selectedPlatform = platform
+                        }
+                    }
+                } else if let platform = platforms.first {
+                    PlatformHeaderTitle(platform: platform)
+                } else {
+                    Text("T·量")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color(nsColor: .labelColor))
+                        .padding(.vertical, 3)
                 }
+                Spacer(minLength: 8)
+                OpenConfigButton(action: onOpenConfig)
             }
-            Spacer(minLength: 0)
+            .padding(.bottom, 6)
+            Divider()
         }
     }
 
@@ -220,18 +239,64 @@ private struct TabItem: View {
                 .lineLimit(1)
                 .fixedSize()
         }
-        // 下划线以 overlay 绘制（与页签内容等宽、不参与布局），向下偏移落进页签栏与内容区的间距里
+        .padding(.vertical, 3)
+        // 下划线以 overlay 绘制（与页签内容等宽、不参与布局），向下偏移紧贴顶部栏分割线上方
         .overlay(alignment: .bottom) {
             if isSelected {
                 Capsule()
                     .fill(Color.accentColor)
                     .frame(height: 2)
-                    .offset(y: 5)
+                    .offset(y: 6)
             }
         }
-        .padding(.vertical, 3)
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
+    }
+}
+
+/// 单平台顶部栏标题：平台图标 + 名称，与多平台页签保持视觉一致
+private struct PlatformHeaderTitle: View {
+    let platform: Platform
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let icon = PlatformIcon.defaultIcon(for: platform) {
+                let height = platformIconHeight(platform)
+                Image(nsImage: icon)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: height * icon.size.width / max(icon.size.height, 1), height: height)
+            }
+            Text(platform.displayName)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color(nsColor: .labelColor))
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .padding(.vertical, 3)
+    }
+}
+
+/// 顶部栏右上角「打开T·量」图标按钮
+private struct OpenConfigButton: View {
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Image(systemName: "gearshape")
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Color(nsColor: isHovered ? .labelColor : .secondaryLabelColor))
+            .frame(width: 22, height: 22)
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color.primary.opacity(isHovered ? 0.1 : 0))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 5))
+            .onHover { isHovered = $0 }
+            .onTapGesture(perform: action)
+            .help("打开T·量")
+            .accessibilityLabel("打开T·量")
+            .accessibilityAddTraits(.isButton)
     }
 }
 

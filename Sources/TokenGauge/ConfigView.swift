@@ -1,126 +1,138 @@
+import AppKit
 import SwiftUI
 
-/// 配置界面：平台 / 查询 / 通用 / 登录时打开
+/// 配置界面：平台 / 查询 / 通用 / 状态与底部操作栏（含退出应用）
 struct ConfigView: View {
     @ObservedObject var state: AppState
+    var onQuit: () -> Void = { NSApp.terminate(nil) }
 
     @State private var draft = Config()
     @State private var selectedPlatform: Platform = .zhipu
     @StateObject private var loginItem = LoginItemController()
 
     var body: some View {
-        Form {
-            Section {
-                Picker("平台", selection: $selectedPlatform) {
-                    ForEach(Platform.allCases) { platform in
-                        Text(platform.displayName).tag(platform)
-                    }
-                }
-                .pickerStyle(.segmented)
-                switch selectedPlatform {
-                case .zhipu:
-                    ZhipuFields(config: $draft.zhipu)
-                case .deepseek:
-                    DeepSeekFields(config: $draft.deepseek)
-                case .opencodeGo:
-                    OpenCodeGoFields(config: $draft.opencodeGo)
-                }
-            } header: {
-                Text("平台配置")
-            }
-
-            Section("查询（全局）") {
-                Stepper(value: $draft.timeoutSeconds, in: 1...600) {
-                    Text("超时时间：\(draft.timeoutSeconds) 秒")
-                }
-                Stepper(value: $draft.intervalMinutes, in: 0...1440) {
-                    Text("自动查询间隔：\(draft.intervalMinutes) 分钟\(draft.intervalMinutes == 0 ? "（不自动查询）" : "")")
-                }
-                Stepper(value: $draft.rotationSeconds, in: 0...60) {
-                    Text("轮询间隔：\(draft.rotationSeconds) 秒\(draft.rotationSeconds == 0 ? "（不轮询，固定显示第一个启用平台）" : "")")
-                }
-            }
-
-            Section("通用") {
-                Picker("显示模式", selection: $draft.displayMode) {
-                    ForEach(StatusBarDisplayMode.allCases, id: \.self) { mode in
-                        Text(mode.displayName).tag(mode)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-                Picker("颜色显示方案", selection: $draft.colorDisplayScheme) {
-                    ForEach(ColorDisplayScheme.allCases, id: \.self) { scheme in
-                        Text(scheme.displayName).tag(scheme)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-                Picker("用量显示方案", selection: $draft.usageDisplayScheme) {
-                    ForEach(UsageDisplayScheme.allCases, id: \.self) { scheme in
-                        Text(scheme.displayName).tag(scheme)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-                Picker("数据展示方式", selection: $draft.dataDisplayMode) {
-                    ForEach(DataDisplayMode.allCases, id: \.self) { mode in
-                        Text(mode.displayName).tag(mode)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-                Toggle("登录时打开", isOn: Binding(
-                    get: { loginItem.isEnabled },
-                    set: { loginItem.setEnabled($0) }
-                ))
-                if loginItem.requiresApproval {
-                    HStack {
-                        Label("登录项待系统允许", systemImage: "exclamationmark.circle.fill")
-                            .foregroundStyle(.orange)
-                            .font(.callout)
-                        Button("前往系统设置") {
-                            loginItem.openSystemSettings()
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    Picker("平台", selection: $selectedPlatform) {
+                        ForEach(Platform.allCases) { platform in
+                            Text(platform.displayName).tag(platform)
                         }
                     }
+                    .pickerStyle(.segmented)
+                    switch selectedPlatform {
+                    case .zhipu:
+                        ZhipuFields(config: $draft.zhipu)
+                    case .deepseek:
+                        DeepSeekFields(config: $draft.deepseek)
+                    case .opencodeGo:
+                        OpenCodeGoFields(config: $draft.opencodeGo)
+                    }
+                } header: {
+                    Text("平台配置")
                 }
-                if let error = loginItem.lastError {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
-                        .font(.callout)
-                        .textSelection(.enabled)
-                }
-            }
 
-            Section {
-                HStack {
-                    Button("保存并刷新") {
-                        state.apply(draft)
+                Section("查询（全局）") {
+                    Stepper(value: $draft.timeoutSeconds, in: 1...600) {
+                        Text("超时时间：\(draft.timeoutSeconds) 秒")
                     }
-                    .keyboardShortcut(.defaultAction)
-                    Button("立即刷新") {
-                        state.refresh()
+                    Stepper(value: $draft.intervalMinutes, in: 0...1440) {
+                        Text("自动查询间隔：\(draft.intervalMinutes) 分钟\(draft.intervalMinutes == 0 ? "（不自动查询）" : "")")
                     }
-                    Spacer()
-                    Button("放弃更改") {
-                        draft = state.config
+                    Stepper(value: $draft.rotationSeconds, in: 0...60) {
+                        Text("轮询间隔：\(draft.rotationSeconds) 秒\(draft.rotationSeconds == 0 ? "（不轮询，固定显示第一个启用平台）" : "")")
                     }
                 }
-            }
 
-            Section("状态") {
-                ForEach(Platform.allCases) { platform in
-                    if state.config.isPlatformEnabled(platform) {
-                        platformStatus(platform)
+                Section("通用") {
+                    Picker("显示模式", selection: $draft.displayMode) {
+                        ForEach(StatusBarDisplayMode.allCases, id: \.self) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.radioGroup)
+                    Picker("颜色显示方案", selection: $draft.colorDisplayScheme) {
+                        ForEach(ColorDisplayScheme.allCases, id: \.self) { scheme in
+                            Text(scheme.displayName).tag(scheme)
+                        }
+                    }
+                    .pickerStyle(.radioGroup)
+                    Picker("用量显示方案", selection: $draft.usageDisplayScheme) {
+                        ForEach(UsageDisplayScheme.allCases, id: \.self) { scheme in
+                            Text(scheme.displayName).tag(scheme)
+                        }
+                    }
+                    .pickerStyle(.radioGroup)
+                    Picker("数据展示方式", selection: $draft.dataDisplayMode) {
+                        ForEach(DataDisplayMode.allCases, id: \.self) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.radioGroup)
+                    Toggle("登录时打开", isOn: Binding(
+                        get: { loginItem.isEnabled },
+                        set: { loginItem.setEnabled($0) }
+                    ))
+                    if loginItem.requiresApproval {
+                        HStack {
+                            Label("登录项待系统允许", systemImage: "exclamationmark.circle.fill")
+                                .foregroundStyle(.orange)
+                                .font(.callout)
+                            Button("前往系统设置") {
+                                loginItem.openSystemSettings()
+                            }
+                        }
+                    }
+                    if let error = loginItem.lastError {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                            .font(.callout)
+                            .textSelection(.enabled)
                     }
                 }
-                if state.config.enabledPlatforms.isEmpty {
-                    Text("没有启用的平台，菜单栏将显示占位符")
-                        .font(.callout)
+
+                Section("状态") {
+                    ForEach(Platform.allCases) { platform in
+                        if state.config.isPlatformEnabled(platform) {
+                            platformStatus(platform)
+                        }
+                    }
+                    if state.config.enabledPlatforms.isEmpty {
+                        Text("没有启用的平台，菜单栏将显示占位符")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(legend)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text(legend)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
+            .formStyle(.grouped)
+
+            Divider()
+
+            HStack(spacing: 8) {
+                Button(role: .destructive) {
+                    onQuit()
+                } label: {
+                    Text("退出T·量")
+                        .foregroundStyle(.red)
+                }
+                Spacer()
+                Button("放弃更改") {
+                    draft = state.config
+                }
+                Button("立即刷新") {
+                    state.refresh()
+                }
+                Button("保存并刷新") {
+                    state.apply(draft)
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .formStyle(.grouped)
         .frame(minWidth: 520, minHeight: 520)
         .onAppear {
             draft = state.config

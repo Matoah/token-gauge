@@ -63,22 +63,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
 
-        // 用量详情（自定义视图，随数据刷新实时更新；无操作行为，不需要高亮）
+        // 用量详情面板（自定义视图，随数据刷新实时更新；右上角图标打开配置窗口）
         let detailsItem = NSMenuItem()
-        let detailsHost = NSHostingView(rootView: UsageDetailsMenuView(state: state))
+        let detailsHost = NSHostingView(rootView: UsageDetailsMenuView(state: state) { [weak self] in
+            self?.openConfigFromMenu()
+        })
         detailsHost.frame = NSRect(origin: .zero, size: detailsHost.fittingSize)
         detailsItem.view = detailsHost
         self.detailsHost = detailsHost
         menu.addItem(detailsItem)
-        menu.addItem(.separator())
-
-        let openItem = NSMenuItem(title: "打开T·量", action: #selector(openConfigWindow), keyEquivalent: "")
-        openItem.target = self
-        menu.addItem(openItem)
-        menu.addItem(.separator())
-        let quitItem = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
-        quitItem.target = self
-        menu.addItem(quitItem)
         item.menu = menu
 
         guard let button = item.button else { return }
@@ -188,12 +181,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - 配置窗口
 
+    /// 从菜单栏面板图标触发：先关闭菜单再打开配置窗口，避免被 NSMenu 的事件追踪循环干扰焦点
+    private func openConfigFromMenu() {
+        statusItem?.menu?.cancelTracking()
+        DispatchQueue.main.async { [weak self] in
+            self?.openConfigWindow()
+        }
+    }
+
     @objc private func openConfigWindow() {
         NSApp.activate(ignoringOtherApps: true)
 
         if configWindow == nil {
             let window = NSWindow(
-                contentViewController: NSHostingController(rootView: ConfigView(state: state))
+                contentViewController: NSHostingController(
+                    rootView: ConfigView(state: state) { [weak self] in
+                        self?.quit()
+                    }
+                )
             )
             window.title = "T·量"
             window.styleMask.insert(.closable)
