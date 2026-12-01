@@ -45,6 +45,21 @@ enum UsageDisplayScheme: String, CaseIterable {
     }
 }
 
+/// 用量详情面板的数据展示方式
+enum DataDisplayMode: String, CaseIterable {
+    /// 文本：传统分组列表展示数值与明细
+    case text
+    /// 图表：以环形仪表盘展示各平台额度与余额构成
+    case chart
+
+    var displayName: String {
+        switch self {
+        case .text: return "文本"
+        case .chart: return "图表"
+        }
+    }
+}
+
 /// 支持的 AI 平台（菜单栏轮播与详情分组的顺序）
 enum Platform: String, CaseIterable, Identifiable {
     /// 智谱AI：配额型，5 小时 / 周额度用量
@@ -104,6 +119,7 @@ struct Config: Equatable {
     var displayMode: StatusBarDisplayMode = .normal
     var colorDisplayScheme: ColorDisplayScheme = .usage
     var usageDisplayScheme: UsageDisplayScheme = .used
+    var dataDisplayMode: DataDisplayMode = .text
 
     /// 已启用的平台（按 Platform.allCases 顺序）
     var enabledPlatforms: [Platform] {
@@ -135,6 +151,7 @@ struct Config: Equatable {
         static let displayMode = "config.displayMode"
         static let colorDisplayScheme = "config.colorDisplayScheme"
         static let usageDisplayScheme = "config.usageDisplayScheme"
+        static let dataDisplayMode = "config.dataDisplayMode"
 
         // 旧版单平台键：新键缺失时读取一次，迁入智谱平台
         static let legacyBaseURL = "config.baseURL"
@@ -170,6 +187,7 @@ struct Config: Equatable {
         config.displayMode = StatusBarDisplayMode(rawValue: defaults.string(forKey: Keys.displayMode) ?? "") ?? .normal
         config.colorDisplayScheme = ColorDisplayScheme(rawValue: defaults.string(forKey: Keys.colorDisplayScheme) ?? "") ?? .usage
         config.usageDisplayScheme = UsageDisplayScheme(rawValue: defaults.string(forKey: Keys.usageDisplayScheme) ?? "") ?? .used
+        config.dataDisplayMode = DataDisplayMode(rawValue: defaults.string(forKey: Keys.dataDisplayMode) ?? "") ?? .text
         return config
     }
 
@@ -191,5 +209,6 @@ struct Config: Equatable {
         defaults.set(displayMode.rawValue, forKey: Keys.displayMode)
         defaults.set(colorDisplayScheme.rawValue, forKey: Keys.colorDisplayScheme)
         defaults.set(usageDisplayScheme.rawValue, forKey: Keys.usageDisplayScheme)
+        defaults.set(dataDisplayMode.rawValue, forKey: Keys.dataDisplayMode)
     }
 }

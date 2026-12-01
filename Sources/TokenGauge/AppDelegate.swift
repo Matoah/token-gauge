@@ -3,9 +3,10 @@ import SwiftUI
 import Combine
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let state = AppState()
     private var statusItem: NSStatusItem?
+    private var detailsHost: NSHostingView<UsageDetailsMenuView>?
     private var configWindow: NSWindow?
     private var cancellables = Set<AnyCancellable>()
     private var appearanceObservation: NSKeyValueObservation?
@@ -60,12 +61,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
 
         let menu = NSMenu()
+        menu.delegate = self
 
         // 用量详情（自定义视图，随数据刷新实时更新；无操作行为，不需要高亮）
         let detailsItem = NSMenuItem()
         let detailsHost = NSHostingView(rootView: UsageDetailsMenuView(state: state))
         detailsHost.frame = NSRect(origin: .zero, size: detailsHost.fittingSize)
         detailsItem.view = detailsHost
+        self.detailsHost = detailsHost
         menu.addItem(detailsItem)
         menu.addItem(.separator())
 
@@ -86,7 +89,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 数值、配置、轮播帧等任何状态变化后重新渲染
         state.objectWillChange
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.renderStatusImage() }
+            .sink { [weak self] _ in
+                self?.renderStatusImage()
+                // objectWillChange 早于属性写入，延后一拍再量新内容尺寸
+                DispatchQueue.main.async { self?.resizeDetailsView() }
+            }
             .store(in: &cancellables)
         // 外观（深/浅色）变化后按新配色重新渲染。
         // 注意：renderStatusImage 的副作用（设置 image、调整 length）会再次触发本观察，
@@ -142,6 +149,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         renderStatusImage()
     }
 
+    /// 菜单项里的自定义视图不会自动跟随 SwiftUI 内容调整尺寸：启用 / 停用平台会改变面板宽高，
+    /// 宿主视图的 frame 必须同步，否则菜单仍按启动时的旧尺寸裁剪内容（页签被裁掉、只剩部分平台）
+    private func resizeDetailsView() {
+        guard let host = detailsHost else { return }
+        host.layoutSubtreeIfNeeded()
+        let size = host.fittingSize
+        guard size.width > 0, size.height > 0, host.frame.size != size else { return }
+        host.frame = NSRect(origin: .zero, size: size)
+    }
+
     private static func isDarkAppearance(_ appearance: NSAppearance) -> Bool {
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     }
@@ -190,5 +207,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func quit() {
         NSApp.terminate(nil)
+    }
+
+    /// 菜单即将打开：按当前启用平台再校准一次面板尺寸（状态变化回调之外的兜底）
+    func menuWillOpen(_ menu: NSMenu) {
+        resizeDetailsView()
     }
 }

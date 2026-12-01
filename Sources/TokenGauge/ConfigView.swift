@@ -60,6 +60,12 @@ struct ConfigView: View {
                     }
                 }
                 .pickerStyle(.radioGroup)
+                Picker("数据展示方式", selection: $draft.dataDisplayMode) {
+                    ForEach(DataDisplayMode.allCases, id: \.self) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .pickerStyle(.radioGroup)
                 Toggle("登录时打开", isOn: Binding(
                     get: { loginItem.isEnabled },
                     set: { loginItem.setEnabled($0) }
@@ -147,13 +153,14 @@ struct ConfigView: View {
             text += "智谱AI：上下两行为 5 小时与周用量，百分比数字为\(draft.usageDisplayScheme == .used ? "已使用" : "剩余")百分比。" + colorLegend
             text += "\nDeepSeek：显示账户余额，配色为余额 ≤ 低余额阈值 红色、≤ 3×阈值 蓝色、其余绿色。"
             text += "\nOpenCode Go：上下两行为 5 小时与周用量，百分比数字为\(draft.usageDisplayScheme == .used ? "已使用" : "剩余")百分比，月额度见下拉「用量详情」。" + colorLegend
+            text += "\n菜单栏下拉「用量详情」当前以\(draft.dataDisplayMode == .chart ? "图表（环形仪表盘）" : "文本")方式展示。"
             return text
         case .minimal:
             var text = "菜单栏仅显示图标（简约模式），多平台时按轮询间隔 \(draft.rotationSeconds) 秒轮播图标（0 = 固定第一个启用平台），宽度固定为最宽帧。\n"
             text += "智谱AI：图标颜色同 5 小时额度彩点，" + colorLegend
             text += "\nDeepSeek：图标颜色同余额彩点，余额 ≤ 低余额阈值 红色、≤ 3×阈值 蓝色、其余绿色。"
             text += "\nOpenCode Go：图标颜色同 5 小时额度彩点。"
-            text += "\n详细数值（百分比、积分、状态、重置时间、余额拆分）见菜单栏下拉「用量详情」，其中百分比数字由「用量显示方案」决定。"
+            text += "\n详细数值（百分比、积分、状态、重置时间、余额拆分）见菜单栏下拉「用量详情」（当前为\(draft.dataDisplayMode == .chart ? "图表（环形仪表盘）" : "文本")展示），其中百分比数字由「用量显示方案」决定。"
             return text
         }
     }

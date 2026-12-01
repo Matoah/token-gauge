@@ -1,7 +1,49 @@
 import SwiftUI
 
+/// 详情面板共享数值与时间格式化工具（文本与图表两种展示方式复用）
+enum UsageFormatters {
+    static func thousands(_ value: Int) -> String {
+        thousandsFormatter.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+
+    /// 完整重置时间：yyyy-MM-dd HH:mm
+    static func resetDateTime(_ date: Date?) -> String {
+        guard let date else { return "--" }
+        return resetFormatter.string(from: date)
+    }
+
+    /// 紧凑重置时间：MM-dd HH:mm（用于图表卡片内窄列展示）
+    static func shortResetDateTime(_ date: Date?) -> String {
+        guard let date else { return "--" }
+        return shortResetFormatter.string(from: date)
+    }
+
+    private static let thousandsFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        // 固定使用 "," 千分位，不随系统语言变化
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter
+    }()
+
+    private static let resetFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
+    }()
+
+    private static let shortResetFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MM-dd HH:mm"
+        return formatter
+    }()
+}
+
 /// 状态栏菜单顶部的「用量详情」区块：按平台分页签（下划线式；仅一个平台启用时隐藏页签栏）
-/// 智谱AI：5 小时额度与周额度（百分比、积分使用、重置时间）；DeepSeek：余额及赠送/充值拆分
+/// 支持文本列表与图表（环形仪表盘）两种数据展示方式
 struct UsageDetailsMenuView: View {
     @ObservedObject var state: AppState
     /// 用户点选的页签；未点选或所选平台已停用时回落到第一个启用平台（菜单视图常驻，选择在会话内保留）
@@ -13,6 +55,14 @@ struct UsageDetailsMenuView: View {
     private var selection: Platform? {
         if let selectedPlatform, platforms.contains(selectedPlatform) { return selectedPlatform }
         return platforms.first
+    }
+
+    /// 固定面板宽度：图表模式统一采用 288pt 以容纳并排多环；文本模式保持原有宽度不变
+    private var panelWidth: CGFloat {
+        if state.config.dataDisplayMode == .chart {
+            return 288
+        }
+        return platforms.count > 1 ? 280 : 220
     }
 
     var body: some View {
@@ -31,8 +81,7 @@ struct UsageDetailsMenuView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         // 固定宽度：数据刷新时菜单宽度不跳动；高度结构恒定（无数据时显示占位符）
-        // 多平台时页签需单行排布（智谱AI / DeepSeek / OpenCode Go），取较宽固定值
-        .frame(width: platforms.count > 1 ? 280 : 220, alignment: .leading)
+        .frame(width: panelWidth, alignment: .leading)
     }
 
     /// 页签栏：启用平台各一签，点选切换
@@ -47,23 +96,53 @@ struct UsageDetailsMenuView: View {
         }
     }
 
-    /// 内容区：两页常驻布局、仅选中页可见，ZStack 取最高页高度，切页签时菜单高度不跳动（DeepSeek 页下方留白）
+    /// 内容区：各启用平台常驻布局、仅选中页可见，ZStack 取最高页高度，切页签时菜单高度不跳动
     private var platformContent: some View {
-        ZStack(alignment: .top) {
+        let isChart = state.config.dataDisplayMode == .chart
+        return ZStack(alignment: .top) {
             if state.config.zhipu.enabled {
-                zhipuContent
-                    .opacity(selection == .zhipu ? 1 : 0)
+                Group {
+                    if isChart {
+                        ZhipuChartContent(
+                            usage: state.zhipuUsage,
+                            scheme: state.config.colorDisplayScheme,
+                            usageScheme: state.config.usageDisplayScheme
+                        )
+                    } else {
+                        zhipuContent
+                    }
+                }
+                .opacity(selection == .zhipu ? 1 : 0)
             }
             if state.config.deepseek.enabled {
-                BalanceBlock(
-                    balance: state.deepSeekBalance,
-                    threshold: state.config.deepseek.lowBalanceThreshold
-                )
+                Group {
+                    if isChart {
+                        DeepSeekChartContent(
+                            balance: state.deepSeekBalance,
+                            threshold: state.config.deepseek.lowBalanceThreshold
+                        )
+                    } else {
+                        BalanceBlock(
+                            balance: state.deepSeekBalance,
+                            threshold: state.config.deepseek.lowBalanceThreshold
+                        )
+                    }
+                }
                 .opacity(selection == .deepseek ? 1 : 0)
             }
             if state.config.opencodeGo.enabled {
-                openCodeGoContent
-                    .opacity(selection == .opencodeGo ? 1 : 0)
+                Group {
+                    if isChart {
+                        OpenCodeGoChartContent(
+                            usage: state.openCodeGoUsage,
+                            scheme: state.config.colorDisplayScheme,
+                            usageScheme: state.config.usageDisplayScheme
+                        )
+                    } else {
+                        openCodeGoContent
+                    }
+                }
+                .opacity(selection == .opencodeGo ? 1 : 0)
             }
         }
     }
@@ -198,33 +277,12 @@ private struct QuotaBlock: View {
     /// 积分使用详情：currentValue / usage，千分位格式化
     private var pointsText: String {
         guard let detail else { return "--" }
-        return "\(Self.thousands(detail.currentValue)) / \(Self.thousands(detail.usage))"
+        return "\(UsageFormatters.thousands(detail.currentValue)) / \(UsageFormatters.thousands(detail.usage))"
     }
 
     /// 重置时间：yyyy-MM-dd HH:mm
     private var resetText: String {
-        guard let date = detail?.nextResetTime else { return "--" }
-        return Self.resetFormatter.string(from: date)
-    }
-
-    private static let thousandsFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = true
-        // 固定使用 "," 千分位，不随系统语言变化
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        return formatter
-    }()
-
-    private static let resetFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return formatter
-    }()
-
-    private static func thousands(_ value: Int) -> String {
-        thousandsFormatter.string(from: NSNumber(value: value)) ?? "\(value)"
+        UsageFormatters.resetDateTime(detail?.nextResetTime)
     }
 }
 
@@ -281,16 +339,8 @@ private struct OpenCodeGoWindowBlock: View {
 
     /// 重置时间：yyyy-MM-dd HH:mm
     private var resetText: String {
-        guard let date = window?.nextResetTime else { return "--" }
-        return Self.resetFormatter.string(from: date)
+        UsageFormatters.resetDateTime(window?.nextResetTime)
     }
-
-    private static let resetFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return formatter
-    }()
 }
 
 /// DeepSeek 余额块：标题行显示总余额（与菜单栏圆点同色），下拆赠送 / 充值
