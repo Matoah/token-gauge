@@ -44,6 +44,13 @@ pub fn label_color() -> Retained<NSColor> {
     unsafe { NSColor::labelColor() }
 }
 
+/// 等价于 SwiftUI `Color.primary.opacity(factor)`：labelColor 自带 alpha 与 factor 相乘
+pub fn primary_with_opacity(factor: f64) -> Retained<NSColor> {
+    let c = label_color();
+    let a = c.alphaComponent();
+    c.colorWithAlphaComponent(factor * a)
+}
+
 pub fn secondary_label_color() -> Retained<NSColor> {
     unsafe { NSColor::secondaryLabelColor() }
 }
@@ -348,7 +355,7 @@ impl StatusFrameRenderer {
         Some(image)
     }
 
-    pub fn render_rep(
+    fn render_rep(
         state: &crate::state::AppState,
         platform: Option<Platform>,
         pixel_width: usize,
@@ -655,14 +662,6 @@ impl StatusFrameRenderer {
     }
 }
 
-pub fn render_debug2(state: &crate::state::AppState, platform: Option<Platform>, width_pt: f64, height_pt: f64, scale: usize) -> Vec<u8> {
-    let pixel_w = (width_pt * scale as f64).round() as usize;
-    let pixel_h = (height_pt * scale as f64).round() as usize;
-    match StatusFrameRenderer::render_rep(state, platform, pixel_w, pixel_h, scale) {
-        Some(rep) => png_bytes(&rep),
-        None => Vec::new(),
-    }
-}
 
 pub fn status_icon_height(platform: Platform) -> f64 {
     match platform {
