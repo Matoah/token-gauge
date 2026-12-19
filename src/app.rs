@@ -92,22 +92,31 @@ impl AppDelegate {
         {
             let ctx_open = ctx.clone();
             *ctx.open_config.borrow_mut() = Some(Box::new(move || {
-                let existing = ctx_open.config_window.borrow().clone();
-                if let Some(window) = existing {
-                    crate::config_view::reload_config_window(&ctx_open);
-                    let mtm = MainThreadMarker::new().unwrap();
-                    let app = NSApplication::sharedApplication(mtm);
-                    #[allow(deprecated)]
-                    app.activateIgnoringOtherApps(true);
-                    window.makeKeyAndOrderFront(None);
-                } else {
-                    let window = build_config_window(ctx_open.clone());
-                    *ctx_open.config_window.borrow_mut() = Some(window.clone());
-                    let mtm = MainThreadMarker::new().unwrap();
-                    let app = NSApplication::sharedApplication(mtm);
-                    #[allow(deprecated)]
-                    app.activateIgnoringOtherApps(true);
-                    window.makeKeyAndOrderFront(None);
+                // 延迟到下一轮 runloop 打开配置窗口：避免在 NSMenu 事件跟踪循环中
+                // 直接激活 App / 创建窗口引发重入（原 Swift 版用 DispatchQueue.main.async）
+                let ctx_for_block = ctx_open.clone();
+                let block = block2::RcBlock::new(move || {
+                    let existing = ctx_for_block.config_window.borrow().clone();
+                    if let Some(window) = existing {
+                        crate::config_view::reload_config_window(&ctx_for_block);
+                        let mtm = MainThreadMarker::new().unwrap();
+                        let app = NSApplication::sharedApplication(mtm);
+                        #[allow(deprecated)]
+                        app.activateIgnoringOtherApps(true);
+                        window.makeKeyAndOrderFront(None);
+                    } else {
+                        let window = build_config_window(ctx_for_block.clone());
+                        *ctx_for_block.config_window.borrow_mut() = Some(window.clone());
+                        let mtm = MainThreadMarker::new().unwrap();
+                        let app = NSApplication::sharedApplication(mtm);
+                        #[allow(deprecated)]
+                        app.activateIgnoringOtherApps(true);
+                        window.makeKeyAndOrderFront(None);
+                    }
+                });
+                let run_loop = objc2_foundation::NSRunLoop::currentRunLoop();
+                unsafe {
+                    run_loop.performBlock(&block);
                 }
             }));
         }
@@ -195,7 +204,9 @@ impl AppDelegate {
             panel.on_open_config = Some(Box::new(move || {
                 // 先关闭当前菜单，避免 NSMenu 事件追踪循环干扰窗口焦点
                 menu_for_close.cancelTracking();
-                if let Some(mut cb) = ctx.open_config.borrow_mut().take() {
+                // 注意：take() 的 RefMut 只活在语句内，不能在持有借用时再 borrow_mut
+                let cb = ctx.open_config.borrow_mut().take();
+                if let Some(mut cb) = cb {
                     cb();
                     *ctx.open_config.borrow_mut() = Some(cb);
                 }

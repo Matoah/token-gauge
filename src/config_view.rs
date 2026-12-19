@@ -176,7 +176,8 @@ define_class!(
         #[unsafe(method(quitClicked:))]
         fn quit_clicked(&self, _sender: &AnyObject) {
             let ctx = &self.ivars().ctx;
-            if let Some(mut cb) = ctx.quit.borrow_mut().take() {
+            let cb = ctx.quit.borrow_mut().take();
+            if let Some(mut cb) = cb {
                 cb();
                 *ctx.quit.borrow_mut() = Some(cb);
             }

@@ -102,10 +102,11 @@ define_class!(
                     self.setNeedsDisplay(true);
                 }
                 Some(HitTarget::OpenConfig) => {
-                    let mut panel = ivars.panel.borrow_mut();
-                    if let Some(mut cb) = panel.on_open_config.take() {
+                    // 先取出回调并释放 panel 借用，避免回调内触发重绘时 borrow 冲突
+                    let cb = ivars.panel.borrow_mut().on_open_config.take();
+                    if let Some(mut cb) = cb {
                         cb();
-                        panel.on_open_config = Some(cb);
+                        ivars.panel.borrow_mut().on_open_config = Some(cb);
                     }
                 }
                 None => {}
