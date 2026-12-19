@@ -1,0 +1,24 @@
+[package]
+name = "token-gauge"
+version = "1.0.0"
+edition = "2021"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[dependencies]
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", features = ["NSUserDefaults", "NSString", "NSObject", "NSArray", "NSDictionary", "NSData", "NSURL", "NSAttributedString", "NSValue", "NSRange", "NSGeometry", "NSNumberFormatter", "NSDate", "NSDateFormatter", "NSLocale", "NSBundle", "NSTimer", "NSRunLoop", "NSProcessInfo", "NSCharacterSet", "NSEnumerator", "NSUUID", "NSNotification", "NSThread", "NSKeyValueObserving", "NSKeyValueCoding"] }
+objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSStatusBar", "NSStatusItem", "NSMenu", "NSMenuItem", "NSWindow", "NSView", "NSButton", "NSTextField", "NSImageView", "NSColor", "NSFont", "NSImage", "NSBitmapImageRep", "NSEvent", "NSTrackingArea", "NSControl", "NSCell", "NSBox", "NSScrollView", "NSStepper", "NSSwitch", "NSSegmentedControl", "NSStackView", "NSLayoutAnchor", "NSGraphicsContext", "NSBezierPath", "NSAttributedString", "NSParagraphStyle", "NSAppearance", "NSWindowController", "NSScreen", "NSWorkspace", "NSAlert", "NSStringDrawing", "NSResponder", "NSText", "NSClipView", "NSTextView", "NSViewLayoutRegion", "NSAccessibilityProtocols", "NSAccessibility"] }
+objc2-core-foundation = { version = "0.3.2", features = ["CFCGTypes", "CFString", "CFData", "CFDictionary", "CFArray", "CFNumber", "CFSet", "CFAttributedString", "CFDate", "CFURL", "CFBundle", "objc2"] }
+objc2-core-graphics = { version = "0.3.2", features = ["CGContext", "CGImage", "CGColorSpace", "CGColor", "CGPath", "CGGeometry", "CGDataProvider", "CGBitmapContext", "CGAffineTransform"] }
+block2 = "0.6.2"
+dispatch2 = { version = "0.3.1", features = ["objc2"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls", "charset"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+chrono = "0.4.45"

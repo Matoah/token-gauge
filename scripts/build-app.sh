@@ -10,8 +10,13 @@ BUILD_DIR="build"
 APP_DIR="$BUILD_DIR/$APP_NAME.app"
 
 echo "==> 编译（${CONFIG}）..."
-swift build -c "$CONFIG"
-BIN=".build/$CONFIG/TokenGauge"
+if [ "$CONFIG" = "release" ]; then
+  cargo build --release
+  BIN="target/release/token-gauge"
+else
+  cargo build
+  BIN="target/debug/token-gauge"
+fi
 
 ICNS="$BUILD_DIR/AppIcon.icns"
 if [ ! -f "$ICNS" ]; then

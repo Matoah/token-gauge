@@ -117,16 +117,17 @@ open "build/T·量.app"
 
 ## 开发
 
-- Swift Package 结构，源码在 `Sources/TokenGauge/`：
-  - `AppMain.swift` 应用入口（`LSUIElement` 菜单栏应用）
-  - `AppDelegate.swift` 菜单栏状态项（轮播固定最大宽度渲染）、弹出菜单、配置窗口
-  - `StatusItemView.swift` 单帧渲染（普通模式「图标 + 彩点 + 数值」、简约模式单色剪影图标）与配色取值
-  - `AppState.swift` 配置 + 分平台查询状态机 + 轮播定时器
-  - `UsageService.swift` / `UsageModels.swift` HTTP 请求与解析（智谱用量、DeepSeek 余额、OpenCode Go 用量）
-  - `Config.swift` 多平台配置模型与旧键迁移
-  - `ConfigView.swift` 配置界面（平台、查询、通用设置）
-  - `PlatformIcon.swift` 平台图标加载与单色剪影着色
-  - `LoginItem.swift` 「登录时打开」登录项注册（SMAppService）
+- Rust + AppKit 结构（`objc2` 原生绑定），源码在 `src/`：
+  - `main.rs` 应用入口（`LSUIElement` 菜单栏应用）
+  - `app.rs` 菜单栏状态项（轮播固定最大宽度渲染）、弹出菜单、主循环定时器、深浅色外观刷新
+  - `drawing.rs` 离屏位图渲染（1x/2x 两档表示）：普通模式「图标 + 彩点 + 数值」、简约模式单色剪影图标、圆弧/文本绘制工具
+  - `panel.rs` 下拉「用量详情」面板视图（页签切换、文本/图表两种展示、环形仪表盘、点击命中区与悬停配置图标）
+  - `state.rs` 配置 + 分平台查询状态机 + 定时调度
+  - `service.rs` / `models.rs` HTTP 请求与解析（智谱用量、DeepSeek 余额、OpenCode Go 用量）及格式化/配色计算
+  - `config.rs` 多平台配置模型与旧键迁移（UserDefaults，域 `com.matoah.token-gauge`）
+  - `config_view.rs` 配置界面（平台、查询、通用、状态与底部操作栏）
+  - `platform_icon.rs` 平台图标加载与单色剪影着色
+  - `login_item.rs` 「登录时打开」登录项注册（SMAppService）
 - `Assets/platform-icons/` 内置平台官方图标 PNG，由 `build-app.sh` 复制进 `.app` 的 `Contents/Resources/`
-- `scripts/build-app.sh [debug|release]`：编译 + 组装 `.app`（Info.plist、图标、ad-hoc 签名）
+- `scripts/build-app.sh [debug|release]`：`cargo build` + 组装 `.app`（Info.plist、图标、ad-hoc 签名）
 - `scripts/make-icon.sh`：由 `icon.svg` 生成 `AppIcon.icns`
