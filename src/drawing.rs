@@ -598,10 +598,10 @@ impl StatusFrameRenderer {
                         } else {
                             icon_h
                         };
-                        return (icon_w + 8.0, h);
+                        return (icon_w, h);
                     }
                 }
-                (16.0 + 8.0, h)
+                (16.0, h)
             }
             StatusBarDisplayMode::Normal => {
                 let mut w = 0.0;
@@ -655,7 +655,7 @@ impl StatusFrameRenderer {
                     let size: CGSize = unsafe { msg_send![&s, sizeWithAttributes: &*attrs] };
                     w += size.width;
                 }
-                (w + 8.0, h)
+                (w, h)
             }
         }
     }

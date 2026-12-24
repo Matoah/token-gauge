@@ -245,6 +245,7 @@ impl AppDelegate {
         drop(state);
         if let Some(image) = image {
             button.setImage(Some(&image));
+            // 内容宽度之外统一留左右各 4pt 边距（测量函数只返回内容宽度）
             item.setLength(max_w + 8.0);
         } else {
             item.setLength(24.0);
