@@ -428,7 +428,7 @@ fn amount(text: &str) -> Option<f64> {
 // MARK: - 配色（与 Swift 版 schemeColor / usageColor / windowColor / balanceColor 对齐）
 
 /// 配色类别（与 SwiftUI Color 语义对应）
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SchemeColor {
     Green,
     Blue,

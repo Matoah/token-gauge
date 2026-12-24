@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObjectProtocol};
@@ -9,10 +9,10 @@ use objc2_app_kit::{
     NSControlStateValueOff, NSControlStateValueOn, NSFontWeightMedium, NSFontWeightSemibold,
     NSImage, NSImageSymbolConfiguration, NSLineBreakMode, NSScrollView, NSSecureTextField,
     NSSegmentDistribution, NSSegmentStyle, NSSegmentSwitchTracking, NSSegmentedControl, NSStepper,
-    NSSwitch, NSTextAlignment, NSTextField, NSView, NSWindow,
+    NSSwitch, NSTextAlignment, NSTextField, NSView, NSWindow, NSWindowDelegate,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_foundation::{ns_string, NSArray, NSObject, NSString};
+use objc2_foundation::{ns_string, NSArray, NSNotification, NSObject, NSString};
 
 use crate::config::{
     ColorDisplayScheme, Config, DataDisplayMode, Platform, StatusBarDisplayMode, UsageDisplayScheme,
@@ -36,6 +36,8 @@ pub struct UiContext {
     pub config_window: RefCell<Option<Retained<NSWindow>>>,
     /// 配置窗口控制器持有
     pub config_controller: RefCell<Option<Retained<AnyObject>>>,
+    /// 配置窗口关闭代理持有（NSWindow.delegate 是弱引用，必须由这里保活）
+    pub config_close_delegate: RefCell<Option<Retained<AnyObject>>>,
 }
 
 impl UiContext {
@@ -47,6 +49,7 @@ impl UiContext {
             request_refresh: RefCell::new(None),
             config_window: RefCell::new(None),
             config_controller: RefCell::new(None),
+            config_close_delegate: RefCell::new(None),
         })
     }
 }
@@ -195,6 +198,54 @@ impl HairlineView {
     fn new(mtm: MainThreadMarker, frame: CGRect) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(());
         unsafe { msg_send![super(this), initWithFrame: frame] }
+    }
+}
+
+// MARK: - 配置窗口关闭释放
+
+/// 配置窗口关闭时释放整棵视图树与控制器引用（窗口对象本身仍由 UiContext 持有）：
+/// 否则约束、输入框、按钮等会随窗口常驻，占用约 9–10MB
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = ConfigWindowCloseIvars]
+    struct ConfigWindowCloseDelegate;
+
+    unsafe impl NSObjectProtocol for ConfigWindowCloseDelegate {}
+
+    unsafe impl NSWindowDelegate for ConfigWindowCloseDelegate {
+        #[unsafe(method(windowWillClose:))]
+        fn window_will_close(&self, _notification: &NSNotification) {
+            let Some(ctx) = self.ivars().ctx.upgrade() else { return };
+            // 先从槽位移除，保证关闭后立刻再打开配置页时不会复用已关闭的旧窗口
+            let window = ctx.config_window.borrow_mut().take();
+            let controller = ctx.config_controller.borrow_mut().take();
+            let delegate = ctx.config_close_delegate.borrow_mut().take();
+            if let Some(window) = &window {
+                window.setDelegate(None);
+            }
+            // 把窗口/控制器/代理本身的释放延后到下一轮 runloop：
+            // 避免在 NSWindow 关闭流程中丢弃最后一个强引用导致释放中对象仍被 AppKit 访问
+            let pending = RefCell::new(Some((window, controller, delegate)));
+            let block = block2::RcBlock::new(move || {
+                let _ = pending.borrow_mut().take();
+            });
+            let run_loop = objc2_foundation::NSRunLoop::currentRunLoop();
+            unsafe {
+                run_loop.performBlock(&block);
+            }
+        }
+    }
+);
+
+struct ConfigWindowCloseIvars {
+    ctx: Weak<UiContext>,
+}
+
+impl ConfigWindowCloseDelegate {
+    fn new(mtm: MainThreadMarker, ctx: Weak<UiContext>) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(ConfigWindowCloseIvars { ctx });
+        unsafe { msg_send![super(this), init] }
     }
 }
 
@@ -1734,6 +1785,11 @@ pub fn build_config_window(ctx: Rc<UiContext>) -> Retained<NSWindow> {
     controller.load_controls_from_draft();
 
     *ctx.config_controller.borrow_mut() = Some(Retained::from(controller.clone()));
+
+    // 关闭窗口时释放视图树/控制器，防止关闭后仍常驻
+    let close_delegate = ConfigWindowCloseDelegate::new(mtm, Rc::downgrade(&ctx));
+    unsafe { window.setDelegate(Some(objc2::runtime::ProtocolObject::from_ref(&*close_delegate))) };
+    *ctx.config_close_delegate.borrow_mut() = Some(Retained::from(close_delegate));
 
     window
 }

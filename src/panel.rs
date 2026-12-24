@@ -119,6 +119,12 @@ define_class!(
                 let _: () = msg_send![super(self), updateTrackingAreas];
             }
 
+            // 先移除自己上次创建的跟踪区域：系统会反复调用 updateTrackingAreas，
+            // 只 add 不 remove 会让区域与辅助对象持续累积
+            if let Some(old) = self.ivars().tracking_area.borrow_mut().take() {
+                self.removeTrackingArea(&old);
+            }
+
             let bounds = self.bounds();
             let options = NSTrackingAreaOptions::MouseEnteredAndExited
                 | NSTrackingAreaOptions::MouseMoved
@@ -135,6 +141,7 @@ define_class!(
                 )
             };
             self.addTrackingArea(&area);
+            *self.ivars().tracking_area.borrow_mut() = Some(area);
         }
 
         #[unsafe(method(mouseMoved:))]
@@ -186,6 +193,8 @@ define_class!(
 pub struct PanelIvars {
     pub state: SharedState,
     pub panel: RefCell<DetailsPanelState>,
+    /// 自己维护的鼠标跟踪区域（更新时只移除这一份，避免重复累积）
+    pub tracking_area: RefCell<Option<Retained<NSTrackingArea>>>,
 }
 
 impl DetailsPanelView {
@@ -193,6 +202,7 @@ impl DetailsPanelView {
         let this = Self::alloc(mtm).set_ivars(PanelIvars {
             state,
             panel: RefCell::new(panel),
+            tracking_area: RefCell::new(None),
         });
         unsafe { msg_send![super(this), initWithFrame: CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(10.0, 10.0))] }
     }

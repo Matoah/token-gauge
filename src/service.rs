@@ -1,3 +1,4 @@
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use crate::config::{DeepSeekConfig, OpenCodeGoConfig, ZhipuConfig};
@@ -107,6 +108,20 @@ impl UsageService {
     }
 }
 
+/// 复用一个全局 blocking Client：每次 build 都会启动独立的 tokio 运行时线程，
+/// 反复创建/销毁既浪费内存也增加线程抖动；超时改由单请求 timeout 控制
+fn shared_client() -> Result<&'static reqwest::blocking::Client, UsageError> {
+    static CLIENT: OnceLock<Result<reqwest::blocking::Client, String>> = OnceLock::new();
+    match CLIENT.get_or_init(|| {
+        reqwest::blocking::Client::builder()
+            .build()
+            .map_err(|e| e.to_string())
+    }) {
+        Ok(client) => Ok(client),
+        Err(err) => Err(UsageError::Network(err.clone())),
+    }
+}
+
 /// 校验地址并构造 GET 请求
 fn validated_request(
     url_string: &str,
@@ -118,11 +133,7 @@ fn validated_request(
         return Err(UsageError::InvalidURL);
     }
     let timeout = Duration::from_secs_f64((timeout_seconds.max(1)) as f64);
-    let client = reqwest::blocking::Client::builder()
-        .timeout(timeout)
-        .build()
-        .map_err(|e| UsageError::Network(e.to_string()))?;
-    Ok(client.get(url))
+    Ok(shared_client()?.get(url).timeout(timeout))
 }
 
 fn perform(request: reqwest::blocking::RequestBuilder) -> Result<Vec<u8>, UsageError> {

@@ -491,29 +491,28 @@ impl StatusFrameRenderer {
             }
             StatusBarDisplayMode::Minimal => {
                 if let Some(platform) = platform {
-                    if let Some(icon) = crate::platform_icon::PlatformIcon::default_icon(platform) {
-                        let color = match platform {
-                            Platform::Zhipu => ns_color_for_scheme(usage_color(
-                                state.zhipu_usage.as_ref().and_then(|u| u.five_hour.as_ref()),
-                                state.config.color_display_scheme,
-                                UsageSummary::FIVE_HOUR_WINDOW_MINUTES,
-                                chrono::Utc::now(),
-                            )),
-                            Platform::DeepSeek => ns_color_for_scheme(balance_color(
-                                state.deepseek_balance.as_ref(),
-                                state.config.deepseek.low_balance_threshold,
-                            )),
-                            Platform::OpenCodeGo => ns_color_for_scheme(window_color(
-                                state.opencode_go_usage.as_ref().and_then(|u| u.rolling.as_ref()),
-                                state.config.color_display_scheme,
-                                OpenCodeGoSummary::ROLLING_WINDOW_MINUTES,
-                                chrono::Utc::now(),
-                            )),
-                        };
-                        let tinted = crate::platform_icon::PlatformIcon::tinted_silhouette(&icon, &color);
+                    let scheme = match platform {
+                        Platform::Zhipu => usage_color(
+                            state.zhipu_usage.as_ref().and_then(|u| u.five_hour.as_ref()),
+                            state.config.color_display_scheme,
+                            UsageSummary::FIVE_HOUR_WINDOW_MINUTES,
+                            chrono::Utc::now(),
+                        ),
+                        Platform::DeepSeek => balance_color(
+                            state.deepseek_balance.as_ref(),
+                            state.config.deepseek.low_balance_threshold,
+                        ),
+                        Platform::OpenCodeGo => window_color(
+                            state.opencode_go_usage.as_ref().and_then(|u| u.rolling.as_ref()),
+                            state.config.color_display_scheme,
+                            OpenCodeGoSummary::ROLLING_WINDOW_MINUTES,
+                            chrono::Utc::now(),
+                        ),
+                    };
+                    if let Some(tinted) = crate::platform_icon::PlatformIcon::tinted_icon(platform, scheme) {
                         let icon_height = status_icon_height(platform);
-                        let icon_w = if icon.size().height > 0.0 {
-                            icon_height * icon.size().width / icon.size().height
+                        let icon_w = if tinted.size().height > 0.0 {
+                            icon_height * tinted.size().width / tinted.size().height
                         } else {
                             icon_height
                         };

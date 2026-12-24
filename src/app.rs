@@ -28,8 +28,8 @@ pub struct AppIvars {
     pub tick_timer: RefCell<Option<Retained<NSTimer>>>,
     /// 待刷新标记：后台线程置 true，主线程定时器消费
     pub dirty: Arc<AtomicBool>,
-    /// 上次渲染时记录的系统外观名称（浅色/深色）
-    pub last_appearance: RefCell<Option<String>>,
+    /// 上次渲染时记录的系统外观名称对象（浅色/深色），直接比较 NSString 避免每 250ms 分配
+    pub last_appearance: RefCell<Option<Retained<NSString>>>,
 }
 
 define_class!(
@@ -286,8 +286,14 @@ impl AppDelegate {
                     let mtm = MainThreadMarker::new().unwrap();
                     let app = NSApplication::sharedApplication(mtm);
                     let appearance = app.effectiveAppearance();
-                    let name = appearance.name().to_string();
-                    let changed = this.ivars().last_appearance.borrow().as_deref() != Some(name.as_str());
+                    let name = appearance.name();
+                    let changed = {
+                        let last = this.ivars().last_appearance.borrow();
+                        match last.as_ref() {
+                            Some(prev) => !prev.isEqualToString(&name),
+                            None => true,
+                        }
+                    };
                     if changed {
                         *this.ivars().last_appearance.borrow_mut() = Some(name);
                         this.render_status_item();

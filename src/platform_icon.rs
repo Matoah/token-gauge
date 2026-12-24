@@ -1,6 +1,9 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use objc2::rc::Retained;
 use objc2::AnyThread;
-use objc2_app_kit::{NSColor, NSColorSpace, NSImage, NSImageRep, NSBitmapImageRep};
+use objc2_app_kit::{NSAppearance, NSColor, NSColorSpace, NSImage, NSImageRep, NSBitmapImageRep};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGContext, CGImage,
@@ -9,6 +12,15 @@ use objc2_core_graphics::{
 use objc2_foundation::{NSObject, NSString, NSURL};
 
 use crate::config::Platform;
+use crate::models::SchemeColor;
+
+/// 图标按平台缓存：避免菜单栏每次渲染/详情面板每次重绘都重新读盘解码
+thread_local! {
+    static ICON_CACHE: RefCell<HashMap<Platform, Option<Retained<NSImage>>>> =
+        RefCell::new(HashMap::new());
+    static TINTED_CACHE: RefCell<HashMap<(Platform, SchemeColor, bool), Retained<NSImage>>> =
+        RefCell::new(HashMap::new());
+}
 
 /// 平台图标：内置官方图标的加载、简约模式用的单色剪影着色
 pub struct PlatformIcon;
@@ -192,8 +204,20 @@ impl PlatformIcon {
         unsafe { NSImage::initWithCGImage_size(NSImage::alloc(), &silhouette, size) }
     }
 
-    /// 内置官方图标（随包分发的 PNG，见 Assets/platform-icons 与 build-app.sh）
+    /// 内置官方图标（随包分发的 PNG，见 Assets/platform-icons 与 build-app.sh），按平台缓存
     pub fn default_icon(platform: Platform) -> Option<Retained<NSImage>> {
+        ICON_CACHE.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            if let Some(cached) = cache.get(&platform) {
+                return cached.clone();
+            }
+            let loaded = Self::load_default_icon(platform);
+            cache.insert(platform, loaded.clone());
+            loaded
+        })
+    }
+
+    fn load_default_icon(platform: Platform) -> Option<Retained<NSImage>> {
         let name = resource_name(platform);
         for path in default_icon_paths(name) {
             let ns_path = NSString::from_str(&path);
@@ -204,6 +228,28 @@ impl PlatformIcon {
             }
         }
         None
+    }
+
+    /// 简约模式菜单栏用的着色剪影，按平台 + 配色 + 深浅色外观缓存：
+    /// 剪影生成要做整图像素扫描（含 BFS 距离变换），不能每帧重算
+    pub fn tinted_icon(platform: Platform, color: SchemeColor) -> Option<Retained<NSImage>> {
+        // 动态系统色按当前外观解析，深浅色需分别缓存
+        let dark = NSAppearance::currentDrawingAppearance()
+            .name()
+            .to_string()
+            .contains("Dark");
+        if let Some(cached) = TINTED_CACHE
+            .with(|cache| cache.borrow().get(&(platform, color, dark)).cloned())
+        {
+            return Some(cached);
+        }
+        let icon = Self::default_icon(platform)?;
+        let ns_color = crate::drawing::ns_color_for_scheme(color);
+        let tinted = Self::tinted_silhouette(&icon, &ns_color);
+        TINTED_CACHE.with(|cache| {
+            cache.borrow_mut().insert((platform, color, dark), tinted.clone());
+        });
+        Some(tinted)
     }
 
     fn _unused(_: &NSObject) {}
