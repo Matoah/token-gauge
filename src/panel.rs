@@ -50,8 +50,6 @@ pub struct DetailsPanelState {
     pub config_hover: bool,
     /// 打开配置窗口回调
     pub on_open_config: Option<Box<dyn FnMut()>>,
-    /// 点击后请求重绘回调
-    pub request_redraw: Option<Box<dyn FnMut()>>,
     /// 面板固定宽高（由布局计算）
     pub size: CGSize,
 }

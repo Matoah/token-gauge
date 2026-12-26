@@ -114,6 +114,7 @@ impl AppState {
     pub fn apply(&mut self, new_config: Config) {
         self.config = new_config;
         self.config.store();
+        crate::platform_icon::PlatformIcon::clear_tinted_cache();
         self.reschedule_query_timer();
         self.reschedule_rotation_timer();
         self.refresh();

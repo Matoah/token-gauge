@@ -88,13 +88,13 @@ impl AppDelegate {
         });
         let delegate: Retained<Self> = unsafe { msg_send![super(this), init] };
 
-        // 打开配置窗口回调
+        // 打开配置窗口回调（Weak 捕获自身：避免 UiContext → 回调 → UiContext 的强引用环）
         {
-            let ctx_open = ctx.clone();
+            let ctx_open = std::rc::Rc::downgrade(&ctx);
             *ctx.open_config.borrow_mut() = Some(Box::new(move || {
                 // 延迟到下一轮 runloop 打开配置窗口：避免在 NSMenu 事件跟踪循环中
                 // 直接激活 App / 创建窗口引发重入（原 Swift 版用 DispatchQueue.main.async）
-                let ctx_for_block = ctx_open.clone();
+                let Some(ctx_for_block) = ctx_open.upgrade() else { return };
                 let block = block2::RcBlock::new(move || {
                     let existing = ctx_for_block.config_window.borrow().clone();
                     if let Some(window) = existing {
@@ -193,30 +193,27 @@ impl AppDelegate {
             hit_rects: Vec::new(),
             config_hover: false,
             on_open_config: None,
-            request_redraw: None,
             size: objc2_core_foundation::CGSize::new(220.0, 80.0),
         };
         let panel_view = DetailsPanelView::new(mtm, self.ivars().state.clone(), panel_state);
         {
-            let ctx = self.ivars().ctx.clone();
-            let menu_for_close = menu.clone();
+            // Weak 捕获菜单与上下文：面板视图由菜单项持有，强引用会形成
+            // NSMenu → NSMenuItem → 面板视图 → 回调 → NSMenu 的引用环
+            let ctx = std::rc::Rc::downgrade(&self.ivars().ctx);
+            let menu_for_close = objc2::rc::Weak::from_retained(&menu);
             let mut panel = panel_view.panel_mut();
             panel.on_open_config = Some(Box::new(move || {
-                // 先关闭当前菜单，避免 NSMenu 事件追踪循环干扰窗口焦点
-                menu_for_close.cancelTracking();
+                if let Some(menu) = menu_for_close.load() {
+                    // 先关闭当前菜单，避免 NSMenu 事件追踪循环干扰窗口焦点
+                    menu.cancelTracking();
+                }
+                let Some(ctx) = ctx.upgrade() else { return };
                 // 注意：take() 的 RefMut 只活在语句内，不能在持有借用时再 borrow_mut
                 let cb = ctx.open_config.borrow_mut().take();
                 if let Some(mut cb) = cb {
                     cb();
                     *ctx.open_config.borrow_mut() = Some(cb);
                 }
-            }));
-        }
-        let panel_for_redraw = panel_view.clone();
-        {
-            let mut panel = panel_view.panel_mut();
-            panel.request_redraw = Some(Box::new(move || {
-                panel_for_redraw.setNeedsDisplay(true);
             }));
         }
         let _size = panel_view.refresh();

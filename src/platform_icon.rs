@@ -9,7 +9,7 @@ use objc2_core_graphics::{
     CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGContext, CGImage,
     CGImageAlphaInfo, CGImageByteOrderInfo,
 };
-use objc2_foundation::{NSObject, NSString, NSURL};
+use objc2_foundation::{ns_string, NSObject, NSString, NSURL};
 
 use crate::config::Platform;
 use crate::models::SchemeColor;
@@ -231,13 +231,13 @@ impl PlatformIcon {
     }
 
     /// 简约模式菜单栏用的着色剪影，按平台 + 配色 + 深浅色外观缓存：
-    /// 剪影生成要做整图像素扫描（含 BFS 距离变换），不能每帧重算
+    /// 剪影生成要做整图像素扫描（含 BFS 距离变换），不能每帧重算；
+    /// 同一平台同一外观下只会显示一种配色，替换旧条目使缓存上限为 3 平台 × 2 外观
     pub fn tinted_icon(platform: Platform, color: SchemeColor) -> Option<Retained<NSImage>> {
-        // 动态系统色按当前外观解析，深浅色需分别缓存
+        // 动态系统色按当前外观解析，深浅色需分别缓存；直接比较 NSString 避免每帧分配
         let dark = NSAppearance::currentDrawingAppearance()
             .name()
-            .to_string()
-            .contains("Dark");
+            .containsString(ns_string!("Dark"));
         if let Some(cached) = TINTED_CACHE
             .with(|cache| cache.borrow().get(&(platform, color, dark)).cloned())
         {
@@ -247,9 +247,17 @@ impl PlatformIcon {
         let ns_color = crate::drawing::ns_color_for_scheme(color);
         let tinted = Self::tinted_silhouette(&icon, &ns_color);
         TINTED_CACHE.with(|cache| {
-            cache.borrow_mut().insert((platform, color, dark), tinted.clone());
+            let mut cache = cache.borrow_mut();
+            // 淘汰同平台同外观的旧配色，避免配色随用量/配置变化后旧剪影长期驻留
+            cache.retain(|&(p, _, d), _| !(p == platform && d == dark));
+            cache.insert((platform, color, dark), tinted.clone());
         });
         Some(tinted)
+    }
+
+    /// 清空着色剪影缓存（配置变更后调用，如切换回普通模式时释放剪影位图）
+    pub fn clear_tinted_cache() {
+        TINTED_CACHE.with(|cache| cache.borrow_mut().clear());
     }
 
     fn _unused(_: &NSObject) {}
